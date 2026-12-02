@@ -386,6 +386,16 @@ svg{display:block}
 .acc b svg{animation:ring 1.4s ease-in-out infinite}
 @keyframes ring{0%,100%{transform:rotate(0)}8%{transform:rotate(-16deg)}16%{transform:rotate(16deg)}24%{transform:rotate(-10deg)}32%{transform:rotate(0)}}
 .incall .cactions{display:none}
+#call .cfx{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s;pointer-events:none}
+#call.incall .cfx{opacity:1}
+#call.incall .bgc{background:linear-gradient(180deg,#1b2620 0%,#0d1512 50%,#050807 100%);transition:background 1.2s}
+#call.hk{animation:hxShk .1s steps(2) 3}
+#call.hk .cname,#call.hk .caption{text-shadow:-3px 0 #ff2a4d,3px 0 #00f0ff;filter:blur(.4px)}
+#call.hk .bgc{filter:invert(.08) hue-rotate(40deg)}
+#call .cname{position:relative}
+#caption i.sc{color:#3dff9a;opacity:1}
+#call .wave{display:none!important}
+
 
 /* ===== تطبيق تحقّق ===== */
 #verify{background:linear-gradient(180deg,#081a2e 0%,#0a2737 55%,#0b3433 100%)}
@@ -704,7 +714,7 @@ svg{display:block}
 .hx-end b::after{color:#00f0ff;transform:translate(3px,0);clip-path:inset(50% 0 0 0);animation:hxT1 .41s steps(2) infinite reverse}
 @keyframes hxT1{50%{transform:translate(4px,1px)}}
 .hx-end small{font:500 12px/1 ui-monospace,Menlo,monospace,var(--head);color:#ff4a57;letter-spacing:1px}
-#caption .cw{display:block;text-align:center;word-spacing:.18em;font-family:ui-monospace,'SF Mono',Menlo,monospace,var(--head);letter-spacing:.2px;text-shadow:0 0 10px #00ffa255}#caption i{font-style:normal;opacity:.18;transition:opacity .18s}#caption i.on{opacity:1}#caption.glt{transform:translateX(2px);filter:blur(.6px);text-shadow:-2px 0 #ff00c8aa,2px 0 #00e1ffaa}
+#caption .cw{display:block;text-align:center;word-spacing:.25em}#caption i{font-style:normal;opacity:.18;transition:opacity .18s}#caption i.on{opacity:1}#caption.glt{transform:translateX(2px);filter:blur(.6px);text-shadow:-2px 0 #ff00c8aa,2px 0 #00e1ffaa}
 
 /* الهاتف iOS 26 */
 #phone .large{padding-top:0}
@@ -884,7 +894,7 @@ svg{display:block}
 
   <!-- المكالمة -->
   <section id="call">
-    <div class="bgc"></div>
+    <div class="bgc"></div><canvas class="cfx" id="cfx"></canvas>
     <div class="ckind" id="ckind">مكالمة جوال</div>
     <div class="cname">رقم غير معروف</div>
     <div class="csub" id="csub"></div>
@@ -1722,15 +1732,42 @@ $('accept').onclick=async ()=>{
   for(let i=0;i<CALL_LINES.length;i++){ const line=CALL_LINES[i]; if(my!==st.run||!callOn) return;
     const au=new Audio(`assets/voice/call_${i}.mp3`); let dur=(2600+line.length*65)/1000;
     try{ await new Promise((res)=>{ au.onloadedmetadata=()=>{ if(isFinite(au.duration)) dur=au.duration; res(); }; au.onerror=res; setTimeout(res,900); }); await au.play(); }catch(e){}
-    st.callAudio=au; const words=line.split(' '); $('caption').innerHTML='<span class="cw">'+words.map(w=>`<i>${w}</i>`).join(' ')+'</span>';
+    st.callAudio=au; callFx(au); const words=line.split(' '); $('caption').innerHTML='<span class="cw">'+words.map(w=>`<i>${w}</i>`).join(' ')+'</span>';
     const ws=$('caption').querySelectorAll('i'), t0=Date.now(), lead=.25;
     while(true){ if(my!==st.run||!callOn||ended){ au.pause(); return; } const t=(Date.now()-t0)/1000; const k=Math.min(ws.length,Math.ceil((t-lead)/(Math.max(.5,dur-lead-.4))*ws.length));
-      ws.forEach((w,j)=>w.classList.toggle('on',j<k)); if(t>=dur+.35) break; if(Math.random()<.02) $('caption').classList.add('glt'); else $('caption').classList.remove('glt'); await sleep(60); }
+      ws.forEach((w,j)=>{ if(j<k&&!w.classList.contains('on')){ w.classList.add('on'); scrambleW(w); } }); if(t>=dur+.35) break; if(Math.random()<.02) $('caption').classList.add('glt'); else $('caption').classList.remove('glt'); await sleep(60); }
   }
   await sleep(700); if(my!==st.run) return;
   endCall(my);
 };
 let ended=false;
+/* مؤثرات هكر أثناء كلام المتصل: موجة حقيقية من الصوت + أكواد + قطع تشويش */
+function scrambleW(w){ const real=w.textContent, CH='01#$%&*@<>/\\{}ابتثجحخدذرزسشصضطظعغفقكلمنهوي'; let n=0; w.classList.add('sc');
+  const iv=setInterval(()=>{ n++; if(n>5){ clearInterval(iv); w.textContent=real; w.classList.remove('sc'); return; } w.textContent=[...real].map(c=>c===' '?c:(Math.random()<n/6?c:CH[Math.random()*CH.length|0])).join(''); },45); }
+let cfxOn=false, cfxAn=null, cfxData=null;
+function callFx(au){
+  try{ if(ac&&ac.state==='running'){ const src=ac.createMediaElementSource(au); if(!cfxAn){ cfxAn=ac.createAnalyser(); cfxAn.fftSize=256; cfxAn.connect(ac.destination); cfxData=new Uint8Array(cfxAn.fftSize); } src.connect(cfxAn); } }catch(e){}
+  if(cfxOn) return; cfxOn=true;
+  const C=$('cfx'), x=C.getContext('2d'), W=C.width=C.clientWidth||390, H=C.height=C.clientHeight||844;
+  const HEX='0123456789ABCDEF'.split(''), cols=Math.floor(W/14), drops=Array.from({length:cols},()=>Math.random()*-80);
+  let nextHk=Date.now()+1500, ph=0;
+  const loop=()=>{ if(!callOn||ended){ cfxOn=false; x.clearRect(0,0,W,H); return; }
+    x.fillStyle='rgba(5,8,7,.22)'; x.fillRect(0,0,W,H);
+    // مطر أكواد خافت
+    x.font='12px ui-monospace,Menlo,monospace'; for(let i=0;i<cols;i++){ const y=drops[i]*14; x.fillStyle=Math.random()<.04?'rgba(255,60,80,.5)':'rgba(61,255,154,.22)'; x.fillText(HEX[Math.random()*16|0],i*14,y); drops[i]+=.35+Math.random()*.3; if(y>H&&Math.random()>.97) drops[i]=0; }
+    // مستوى الصوت
+    let lvl=0; if(cfxAn){ cfxAn.getByteTimeDomainData(cfxData); for(let i=0;i<cfxData.length;i++){ lvl=Math.max(lvl,Math.abs(cfxData[i]-128)/128); } } else { lvl=.25+Math.random()*.3; }
+    // موجة صوت حقيقية
+    const cy=H*.5; ph+=.15; x.lineWidth=2; x.strokeStyle=`rgba(61,255,154,${.35+lvl})`; x.shadowColor='#3dff9a'; x.shadowBlur=12; x.beginPath();
+    for(let px=0;px<=W;px+=4){ const k=px/W, env=Math.sin(Math.PI*k); const v=cfxData&&cfxAn?(cfxData[Math.floor(k*(cfxData.length-1))]-128)/128:Math.sin(k*30+ph)*lvl; const y=cy+v*env*90*(.6+lvl); px?x.lineTo(px,y):x.moveTo(px,y); }
+    x.stroke(); x.shadowBlur=0;
+    // قطع تشويش مع الكلام
+    if(lvl>.35&&Math.random()<.25){ x.fillStyle=Math.random()<.5?'rgba(255,40,70,.18)':'rgba(0,240,255,.15)'; x.fillRect(0,Math.random()*H,W,2+Math.random()*14); }
+    if(Date.now()>nextHk){ nextHk=Date.now()+1800+Math.random()*2600; const c=$('call'); c.classList.add('hk'); vib([20]); setTimeout(()=>c.classList.remove('hk'),320);
+      const nm=c.querySelector('.cname'); const o='رقم غير معروف'; nm.textContent=Math.random()<.5?'+966 58 412 739':'؟؟؟ ؟؟؟'; setTimeout(()=>nm.textContent=o,260); }
+    requestAnimationFrame(loop); };
+  loop(); }
+
 async function endCall(my){ if(ended) return; ended=true; try{ st.callAudio&&st.callAudio.pause(); }catch(e){}
   tone(480,0,.25,.1); tone(480,.35,.25,.1); clearInterval(callTimer); $('csub').textContent='انتهت المكالمة';
   await sleep(1000); if(my!==st.run) return;
